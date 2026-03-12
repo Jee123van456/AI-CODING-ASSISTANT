@@ -1,0 +1,100 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: codeai-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ai_coding_assistant
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: codeai-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 5501
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ai_coding_assistant
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_SSL: false
+      JWT_SECRET: change-this-in-production-please-use-long-random-string
+      JWT_REFRESH_SECRET: another-secret-change-in-production
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:7b}
+      FRONTEND_URL: http://localhost:3003
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    command: npm run dev
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5501/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # Ollama (optional local model runtime)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: codeai-ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: codeai-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: /api
+      VITE_PROXY_TARGET: http://backend:5501
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "3003:3003"
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm run dev -- --host 0.0.0.0 --port 3003 --strictPort
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3003 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  postgres_data:
+  ollama_data:
