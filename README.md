@@ -335,8 +335,8 @@ The UI uses a dark-first design with:
 ## 👤 Default Admin Account
 
 Created by the seed script:
-- Email: `admin@codeai.dev`
-- Password: `Admin@123!`
+- Email: username
+- Password: nil
 
 ⚠️ **Change this immediately in production!**
 
