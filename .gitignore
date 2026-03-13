@@ -8,6 +8,8 @@ yarn.lock
 .env
 .env.local
 .env.*.local
+.env
+node_modules
 
 # Logs
 logs/
